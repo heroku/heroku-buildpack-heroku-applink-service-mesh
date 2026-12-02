@@ -39,6 +39,19 @@ web: heroku-applink-service-mesh --port $PORT -- uvicorn app:app --port 3000
 ```
 Python app binds to port `3000`.
 
+### Always proxy
+
+When the build platform sets `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`, the buildpack always starts the Procfile `web` process behind the service mesh:
+
+```shell
+heroku-applink-service-mesh --always-proxy -- bash -c "<Procfile web command>"
+```
+
+- The build fails if the Procfile has no `web` process.
+- The latest service mesh binary is always installed; `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET` are ignored.
+- A `web` command that already starts `heroku-applink-service-mesh` keeps working: the inner mesh starts the app without proxying.
+- The app must listen on `APP_PORT` (default `3000`). To use another port, set `APP_PORT` as a config var, not inline in the Procfile.
+
 
 On each app build, the buildpack will retrieve and install the latest release version of the binary.
 
