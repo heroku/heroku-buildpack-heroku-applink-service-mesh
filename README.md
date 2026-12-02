@@ -39,21 +39,6 @@ web: heroku-applink-service-mesh --port $PORT -- uvicorn app:app --port 3000
 ```
 Python app binds to port `3000`.
 
-### Always proxy
-
-When the build platform sets `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`, the buildpack always starts the Procfile `web` process behind the service mesh:
-
-```shell
-heroku-applink-service-mesh --always-proxy -- bash -c "<Procfile web command>"
-```
-
-- The `web` command is read the same way as `heroku/procfile`: if `web` is listed more than once, the last one is used.
-- The build fails if the Procfile has no `web` process, including when there's no Procfile.
-- The latest service mesh binary is always installed; `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET` are ignored. The build fails if that binary doesn't support `--always-proxy`.
-- The app must listen on `APP_PORT` (default `3000`).
-- A `web` command that already starts `heroku-applink-service-mesh` keeps working: the inner mesh starts the app without proxying, and its app port takes precedence.
-
-
 On each app build, the buildpack will retrieve and install the latest release version of the binary.
 
 To declare a specific release version or tag set `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` config or environment variable. It's ignored when `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`.
@@ -71,6 +56,20 @@ During deployment, Heroku AppLink Service Mesh binary is installed.
        Done!
 -----> Ensure that heroku-applink-service-mesh is configured in your Procfile's web process to start your app, eg heroku-applink-service-mesh <app startup command>
 ```
+
+### Always proxy
+
+When the build platform sets `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`, the buildpack always starts the Procfile `web` process behind the service mesh:
+
+```shell
+heroku-applink-service-mesh --always-proxy -- bash -c "<Procfile web command>"
+```
+
+- The `web` command is read the same way as `heroku/procfile`: if `web` is listed more than once, the last one is used.
+- The build fails if the Procfile has no `web` process, including when there's no Procfile.
+- The latest service mesh binary is always installed; `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET` are ignored. The build fails if that binary doesn't support `--always-proxy`.
+- The app must listen on `APP_PORT` (default `3000`).
+- A `web` command that already starts `heroku-applink-service-mesh` keeps working: only the outer mesh checks requests, and the inner mesh's app port takes precedence.
 
 ## Run Locally
 

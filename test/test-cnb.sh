@@ -102,17 +102,25 @@ run_always_proxy_build() {
 		exit 1
 	fi
 
-	output::info "Checking the build fails without a web process"
-	if pack build "${OUTPUT_IMAGE}-no-web" \
-		--builder "${BUILDER}" \
-		--platform "${PLATFORM}" \
-		--buildpack ./ \
-		--trust-extra-buildpacks \
-		--env HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true \
-		--path test/fixtures/procfile_without_web; then
-		echo "Build should fail without a web process" >&2
-		exit 1
-	fi
+	local fixture output
+	for fixture in procfile_without_web empty; do
+		output::info "Checking the build fails without a web process in '${fixture}'"
+		if output=$(pack build "${OUTPUT_IMAGE}-no-web" \
+			--builder "${BUILDER}" \
+			--platform "${PLATFORM}" \
+			--buildpack ./ \
+			--trust-extra-buildpacks \
+			--env HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true \
+			--path "test/fixtures/${fixture}" 2>&1); then
+			echo "Build should fail without a web process" >&2
+			exit 1
+		fi
+		if [[ "${output}" != *"No web process found in Procfile"* ]]; then
+			echo "Build failed for another reason:" >&2
+			echo "${output}" >&2
+			exit 1
+		fi
+	done
 }
 
 remove_image
