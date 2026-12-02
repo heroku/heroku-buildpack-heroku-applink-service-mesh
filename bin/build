@@ -12,15 +12,30 @@ APP_DIR="/workspace"
 # Set layer directory path
 LAYER_DIR="${LAYERS_DIR}/service-mesh"
 
-# Read allowed environment variables from platform directory
-if [[ -f "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET" ]]; then
-	HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET=$(cat "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET")
-	export HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET
+# Set by the build platform to require the service mesh in front of the web process
+ALWAYS_PROXY="false"
+if [[ -f "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY" ]]; then
+	ALWAYS_PROXY=$(tr -d "[:space:]" <"${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY")
 fi
 
-if [[ -f "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION" ]]; then
-	HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION=$(cat "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION")
-	export HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION
+# Read allowed environment variables from platform directory
+if [[ "${ALWAYS_PROXY}" == "true" ]]; then
+	# Always install the official latest binary, which supports --always-proxy
+	for var in HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION; do
+		if [[ -f "${PLATFORM_DIR}/env/${var}" ]]; then
+			echo " !     Ignoring ${var}: the service mesh is required for this app"
+		fi
+	done
+else
+	if [[ -f "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET" ]]; then
+		HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET=$(cat "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET")
+		export HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET
+	fi
+
+	if [[ -f "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION" ]]; then
+		HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION=$(cat "${PLATFORM_DIR}/env/HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION")
+		export HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION
+	fi
 fi
 
 source "${BUILDPACK_DIR}/lib/applink_installer.sh"
@@ -65,6 +80,47 @@ cache = true
 [metadata]
 etag = "${CURRENT_ETAG}"
 EOL
+
+# Wrap the Procfile web process in the service mesh
+if [[ "${ALWAYS_PROXY}" == "true" ]]; then
+	source "${BUILDPACK_DIR}/lib/always_proxy.sh"
+
+	# Older releases don't have --always-proxy and would fail at launch.
+	# Run from an empty directory so the app's mesh config file isn't read.
+	MESH_HELP=$(cd "$(mktemp -d)" && "${LAYER_DIR}/bin/${APPLINK_WELL_KNOWN_BINARY_NAME}" --help 2>&1 || true)
+	if [[ "${MESH_HELP}" != *"--always-proxy"* ]]; then
+		echo " !     The installed ${APPLINK_WELL_KNOWN_BINARY_NAME} doesn't support --always-proxy"
+		echo " !     Release a version that does before enabling HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY"
+		exit 1
+	fi
+
+	echo "-----> Starting the web process behind ${APPLINK_WELL_KNOWN_BINARY_NAME}..."
+	WEB_COMMAND=""
+	if [[ -f "${APP_DIR}/Procfile" ]]; then
+		WEB_COMMAND=$(procfile_web_command "${APP_DIR}/Procfile")
+	fi
+	if [[ -z "${WEB_COMMAND}" ]]; then
+		echo " !     No web process found in Procfile"
+		echo " !     This app requires a web process, e.g.:"
+		echo " !     web: <your app startup command>"
+		exit 1
+	fi
+
+	TOML_COMMAND=""
+	for arg in "${APPLINK_WELL_KNOWN_BINARY_NAME}" "--always-proxy" "--" "bash" "-c" "${WEB_COMMAND}"; do
+		TOML_COMMAND+="${TOML_COMMAND:+, }\"$(toml_escape "${arg}")\""
+	done
+
+	cat >"${LAYERS_DIR}/launch.toml" <<EOL
+[[processes]]
+type = "web"
+command = [${TOML_COMMAND}]
+default = true
+EOL
+	echo "       web: ${APPLINK_WELL_KNOWN_BINARY_NAME} --always-proxy -- bash -c \"${WEB_COMMAND}\""
+	echo "-----> Done!"
+	exit 0
+fi
 
 # Read web process from Procfile
 echo "-----> Reading web process from Procfile..."
