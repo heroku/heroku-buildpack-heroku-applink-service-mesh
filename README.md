@@ -47,15 +47,16 @@ When the build platform sets `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`, th
 heroku-applink-service-mesh --always-proxy -- bash -c "<Procfile web command>"
 ```
 
-- The build fails if the Procfile has no `web` process.
-- The latest service mesh binary is always installed; `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET` are ignored.
-- A `web` command that already starts `heroku-applink-service-mesh` keeps working: the inner mesh starts the app without proxying.
-- The app must listen on `APP_PORT` (default `3000`). To use another port, set `APP_PORT` as a config var, not inline in the Procfile.
+- The `web` command is read the same way as `heroku/procfile`: if `web` is listed more than once, the last one is used.
+- The build fails if the Procfile has no `web` process, including when there's no Procfile.
+- The latest service mesh binary is always installed; `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET` are ignored. The build fails if that binary doesn't support `--always-proxy`.
+- The app must listen on `APP_PORT` (default `3000`).
+- A `web` command that already starts `heroku-applink-service-mesh` keeps working: the inner mesh starts the app without proxying. Its `--app-port <port>`, or a leading `APP_PORT=<port>`, is passed to the outer mesh. If the two meshes still use different app ports, the web process fails to start and logs the `APP_PORT` to set.
 
 
 On each app build, the buildpack will retrieve and install the latest release version of the binary.
 
-To declare a specific release version or tag set `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` config or environment variable.
+To declare a specific release version or tag set `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` config or environment variable. It's ignored when `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`.
 
 ```shell
 HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION=v1.0.0

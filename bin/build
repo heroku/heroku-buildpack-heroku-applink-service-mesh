@@ -81,10 +81,21 @@ EOL
 
 # Wrap the Procfile web process in the service mesh
 if [[ "${ALWAYS_PROXY}" == "true" ]]; then
+	source "${BUILDPACK_DIR}/lib/always_proxy.sh"
+
+	# Older releases don't have --always-proxy and would fail at launch.
+	# Run from an empty directory so the app's mesh config file isn't read.
+	MESH_HELP=$(cd "$(mktemp -d)" && "${LAYER_DIR}/bin/${APPLINK_WELL_KNOWN_BINARY_NAME}" --help 2>&1 || true)
+	if [[ "${MESH_HELP}" != *"--always-proxy"* ]]; then
+		echo " !     The installed ${APPLINK_WELL_KNOWN_BINARY_NAME} doesn't support --always-proxy"
+		echo " !     Release a version that does before enabling HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY"
+		exit 1
+	fi
+
 	echo "-----> Starting the web process behind ${APPLINK_WELL_KNOWN_BINARY_NAME}..."
 	WEB_COMMAND=""
 	if [[ -f "${APP_DIR}/Procfile" ]]; then
-		WEB_COMMAND=$(sed -n 's/^web:[[:space:]]*//p' "${APP_DIR}/Procfile" | head -n 1 | tr -d '\r')
+		WEB_COMMAND=$(procfile_web_command "${APP_DIR}/Procfile")
 	fi
 	if [[ -z "${WEB_COMMAND}" ]]; then
 		echo " !     No web process found in Procfile"
@@ -93,17 +104,24 @@ if [[ "${ALWAYS_PROXY}" == "true" ]]; then
 		exit 1
 	fi
 
-	# Escape for a TOML basic string
-	TOML_COMMAND=${WEB_COMMAND//\\/\\\\}
-	TOML_COMMAND=${TOML_COMMAND//\"/\\\"}
+	MESH_ARGS=("${APPLINK_WELL_KNOWN_BINARY_NAME}" "--always-proxy")
+	APP_PORT_INLINE=$(inline_app_port "${WEB_COMMAND}")
+	if [[ -n "${APP_PORT_INLINE}" ]]; then
+		MESH_ARGS+=("--app-port" "${APP_PORT_INLINE}")
+	fi
+
+	TOML_COMMAND=""
+	for arg in "${MESH_ARGS[@]}" "--" "bash" "-c" "${WEB_COMMAND}"; do
+		TOML_COMMAND+="${TOML_COMMAND:+, }\"$(toml_escape "${arg}")\""
+	done
 
 	cat >"${LAYERS_DIR}/launch.toml" <<EOL
 [[processes]]
 type = "web"
-command = ["${APPLINK_WELL_KNOWN_BINARY_NAME}", "--always-proxy", "--", "bash", "-c", "${TOML_COMMAND}"]
+command = [${TOML_COMMAND}]
 default = true
 EOL
-	echo "       web: ${APPLINK_WELL_KNOWN_BINARY_NAME} --always-proxy -- bash -c \"${WEB_COMMAND}\""
+	echo "       web: ${MESH_ARGS[*]} -- bash -c \"${WEB_COMMAND}\""
 	echo "-----> Done!"
 	exit 0
 fi
