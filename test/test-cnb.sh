@@ -84,7 +84,7 @@ run_always_proxy_build() {
 		exit 1
 	fi
 
-	output::info "Checking the last web process is used, and an inline APP_PORT is passed to the mesh"
+	output::info "Checking the last web process is used"
 	pack build "${OUTPUT_IMAGE}" \
 		--builder "${BUILDER}" \
 		--platform "${PLATFORM}" \
@@ -92,9 +92,9 @@ run_always_proxy_build() {
 		--trust-extra-buildpacks \
 		--env HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true \
 		--env HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION=0.0.0 \
-		--path test/fixtures/procfile_with_duplicate_web_and_app_port
+		--path test/fixtures/procfile_with_duplicate_web
 
-	expected='["heroku-applink-service-mesh","--always-proxy","--app-port","8080","--","bash","-c","APP_PORT=8080 heroku-applink-service-mesh -- echo \"foo\""]'
+	expected='["heroku-applink-service-mesh","--always-proxy","--","bash","-c","APP_PORT=8080 heroku-applink-service-mesh -- echo \"foo\""]'
 	actual=$(docker inspect "${OUTPUT_IMAGE}" --format '{{ index .Config.Labels "io.buildpacks.build.metadata" }}' \
 		| jq -c '.processes[] | select(.type == "web") | .command + .args')
 	if [[ "${actual}" != "${expected}" ]]; then

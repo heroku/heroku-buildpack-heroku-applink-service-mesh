@@ -104,14 +104,8 @@ if [[ "${ALWAYS_PROXY}" == "true" ]]; then
 		exit 1
 	fi
 
-	MESH_ARGS=("${APPLINK_WELL_KNOWN_BINARY_NAME}" "--always-proxy")
-	APP_PORT_INLINE=$(inline_app_port "${WEB_COMMAND}")
-	if [[ -n "${APP_PORT_INLINE}" ]]; then
-		MESH_ARGS+=("--app-port" "${APP_PORT_INLINE}")
-	fi
-
 	TOML_COMMAND=""
-	for arg in "${MESH_ARGS[@]}" "--" "bash" "-c" "${WEB_COMMAND}"; do
+	for arg in "${APPLINK_WELL_KNOWN_BINARY_NAME}" "--always-proxy" "--" "bash" "-c" "${WEB_COMMAND}"; do
 		TOML_COMMAND+="${TOML_COMMAND:+, }\"$(toml_escape "${arg}")\""
 	done
 
@@ -121,7 +115,7 @@ type = "web"
 command = [${TOML_COMMAND}]
 default = true
 EOL
-	echo "       web: ${MESH_ARGS[*]} -- bash -c \"${WEB_COMMAND}\""
+	echo "       web: ${APPLINK_WELL_KNOWN_BINARY_NAME} --always-proxy -- bash -c \"${WEB_COMMAND}\""
 	echo "-----> Done!"
 	exit 0
 fi
