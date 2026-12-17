@@ -1,0 +1,3 @@
+# web: commented out
+web: echo old
+  web: APP_PORT=8080 heroku-applink-service-mesh -- echo "foo"

@@ -7,6 +7,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- When the build platform sets `HEROKU_APPLINK_SERVICE_MESH_ALWAYS_PROXY=true`, the buildpack starts the Procfile `web` process behind `heroku-applink-service-mesh --always-proxy`, ignores `HEROKU_APPLINK_SERVICE_MESH_RELEASE_VERSION` and `HEROKU_APPLINK_SERVICE_MESH_S3_BUCKET`, and fails the build if the Procfile has no `web` process.
+
 ## [1.1.1] - 2026-03-31
 
 ### Fixed
